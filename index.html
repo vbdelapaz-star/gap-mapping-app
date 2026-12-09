@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gap Mapping — TVET Innovation Landscape & Learner Needs</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Client-side PDF & Excel Export Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">GM</div>
+        <div class="brand-text">
+          <h1>Gap Mapping</h1>
+          <span>TVET Innovation &amp; QA System</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Workshop Workflow</div>
+        <button class="nav-item active" data-tab="dashboard">Dashboard &amp; Overview</button>
+        <button class="nav-item" data-tab="programs">
+          Qualifications &amp; Inputs <span class="nav-badge" id="badgePrograms">0</span>
+        </button>
+        <button class="nav-item" data-tab="gapboard">
+          Gap Mapping Board <span class="nav-badge" id="badgeGaps">0</span>
+        </button>
+        <button class="nav-item" data-tab="opportunities">
+          Innovation Opportunities <span class="nav-badge" id="badgeOpps">0/5</span>
+        </button>
+        <button class="nav-item" data-tab="problem">One-Page Problem Statement</button>
+
+        <div class="nav-section-label">Quality &amp; Governance</div>
+        <button class="nav-item" data-tab="aiqa">AI Assessment &amp; Human QA</button>
+        <button class="nav-item" data-tab="reports">Reports &amp; Export</button>
+        <button class="nav-item" data-tab="admin">System Admin &amp; Users</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div><strong>Local Device Storage:</strong> Active</div>
+        <div style="margin-top:4px;">Human-in-the-Loop QA Enforced</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">&#9776;</button>
+          <div class="program-selector-wrap">
+            <label for="programSelect">Active Qualification:</label>
+            <select id="programSelect" style="max-width:290px;"></select>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div class="program-selector-wrap">
+            <label for="userSwitcher">Session Role:</label>
+            <select id="userSwitcher" style="max-width:240px;"></select>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-area" id="viewContainer"></main>
+    </div>
+  </div>
+
+  <!-- Universal CRUD Modal -->
+  <div class="modal-backdrop" id="crudModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal Title</h3>
+        <button class="btn btn-secondary btn-sm" onclick="app.closeModal()">&#10005;</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="app.closeModal()">Cancel</button>
+        <button class="btn btn-primary" id="modalSaveBtn">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="js/store.js"></script>
+  <script src="js/ai-evaluator.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
