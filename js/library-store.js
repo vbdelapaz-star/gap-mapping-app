@@ -1,6 +1,6 @@
 /**
  * Reference & Qualification Standards Library Engine (IndexedDB)
- * Stores and parses National Qualification Standards (PDF, DOCX, TXT, MD, JSON)
+ * Stores and parses National Qualification Standards (PDF, DOCX, TXT, MD, CSV, JSON)
  * directly in the user's browser for offline Gap Mapping & AI Evaluation grounding.
  */
 
@@ -69,7 +69,7 @@ class ReferenceLibraryStore {
       return (result.value || '').trim();
     }
 
-    throw new Error(`Unsupported file format (.${ext}). Please upload PDF, DOCX, TXT, MD, or JSON.`);
+    throw new Error(`Unsupported file format (.${ext}). Please upload PDF, DOCX, TXT, MD, CSV, or JSON.`);
   }
 
   extractCompetencyUnits(text) {
