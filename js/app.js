@@ -1,7 +1,8 @@
 /**
- * Gap Mapping UI Controller (with Reference Library & Standards Benchmarking)
+ * Gap Mapping UI Controller (Debugged & Production-Hardened)
  * Renders all views, manages complete CRUD modals across every panel,
- * enforces Human-in-the-Loop QA sign-off, and coordinates exports.
+ * prevents XSS/quote-breakage via safe HTML escaping, enforces Human-in-the-Loop QA sign-off,
+ * and coordinates multi-format exports.
  */
 
 class GapMapApp {
@@ -9,6 +10,15 @@ class GapMapApp {
     this.activeTab = 'dashboard';
     this.libraryDocs = [];
     this.init();
+  }
+
+  escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   async init() {
@@ -83,12 +93,12 @@ class GapMapApp {
 
     const progSel = document.getElementById('programSelect');
     progSel.innerHTML = state.programs.map(p =>
-      `<option value="${p.id}" ${p.id === selectedProg?.id ? 'selected' : ''}>${p.code} — ${p.title}</option>`
+      `<option value="${this.escapeHtml(p.id)}" ${p.id === selectedProg?.id ? 'selected' : ''}>${this.escapeHtml(p.code)} — ${this.escapeHtml(p.title)}</option>`
     ).join('');
 
     const userSel = document.getElementById('userSwitcher');
     userSel.innerHTML = state.users.filter(u => u.status === 'Active').map(u =>
-      `<option value="${u.id}" ${u.id === currentUser?.id ? 'selected' : ''}>${u.name} (${u.role})</option>`
+      `<option value="${this.escapeHtml(u.id)}" ${u.id === currentUser?.id ? 'selected' : ''}>${this.escapeHtml(u.name)} (${this.escapeHtml(u.role)})</option>`
     ).join('');
 
     const adminBtn = document.querySelector('.nav-item[data-tab="admin"]');
@@ -117,9 +127,10 @@ class GapMapApp {
   }
 
   getStatusBadge(status) {
-    if (status === 'Finalized & QA Approved') return `<span class="badge badge-approved">&#10003; ${status}</span>`;
-    if (status === 'Pending Human QA') return `<span class="badge badge-pending-qa">&#9888; ${status}</span>`;
-    return `<span class="badge badge-draft">${status}</span>`;
+    const safeStatus = this.escapeHtml(status);
+    if (status === 'Finalized & QA Approved') return `<span class="badge badge-approved">&#10003; ${safeStatus}</span>`;
+    if (status === 'Pending Human QA') return `<span class="badge badge-pending-qa">&#9888; ${safeStatus}</span>`;
+    return `<span class="badge badge-draft">${safeStatus}</span>`;
   }
 
   /* ==================== 1. DASHBOARD ==================== */
@@ -134,7 +145,7 @@ class GapMapApp {
     return `
       <div class="page-header">
         <div class="page-title">
-          <h2>Workshop Overview: ${prog.code} — ${prog.title}</h2>
+          <h2>Workshop Overview: ${this.escapeHtml(prog.code)} — ${this.escapeHtml(prog.title)}</h2>
           <p>Theme Paper: <em>"TVET in the Future of Work: Why Innovation and Learning Must Meet"</em></p>
         </div>
         <div class="header-actions">
@@ -146,10 +157,10 @@ class GapMapApp {
 
       <div class="hitl-banner ${prog.qaStatus === 'Finalized & QA Approved' ? 'approved' : ''}">
         <div>
-          <strong>Quality Assurance Governance Status: ${prog.qaStatus}</strong>
+          <strong>Quality Assurance Governance Status: ${this.escapeHtml(prog.qaStatus)}</strong>
           <div style="font-size:0.84rem; color:#334155; margin-top:2px;">
             ${prog.qaStatus === 'Finalized & QA Approved'
-              ? `Signed off by ${prog.aiAssessment?.verifiedBy} on ${new Date(prog.aiAssessment?.verifiedAt).toLocaleString()}.`
+              ? `Signed off by ${this.escapeHtml(prog.aiAssessment?.verifiedBy)} on ${new Date(prog.aiAssessment?.verifiedAt).toLocaleString()}.`
               : 'AI evaluation is advisory only. Human QA Evaluator or System Admin review & sign-off is required before finalization.'}
           </div>
         </div>
@@ -182,21 +193,21 @@ class GapMapApp {
       <div class="card">
         <div class="card-header">
           <h3>Qualification Baseline vs. Industry Demands & Learner Profile</h3>
-          <button class="btn btn-secondary btn-sm" onclick="app.openProgramModal('${prog.id}')">Edit Baseline</button>
+          <button class="btn btn-secondary btn-sm" onclick="app.openProgramModal('${this.escapeHtml(prog.id)}')">Edit Baseline</button>
         </div>
         <div class="card-body">
           <div class="form-grid">
             <div>
               <strong>Current Qualification / Course Baseline</strong>
-              <p style="font-size:0.86rem;color:#475569;margin-top:4px;">${prog.currentQualificationBaseline}</p>
+              <p style="font-size:0.86rem;color:#475569;margin-top:4px;">${this.escapeHtml(prog.currentQualificationBaseline)}</p>
             </div>
             <div>
               <strong>Industry 4.0, Green & Digital Skill Demands</strong>
-              <p style="font-size:0.86rem;color:#475569;margin-top:4px;">${prog.industrySkillDemands}</p>
+              <p style="font-size:0.86rem;color:#475569;margin-top:4px;">${this.escapeHtml(prog.industrySkillDemands)}</p>
             </div>
             <div class="full-width" style="margin-top:0.5rem;">
               <strong>Learner Profile & Accessibility Needs</strong>
-              <p style="font-size:0.86rem;color:#475569;margin-top:4px;">${prog.learnerProfile}</p>
+              <p style="font-size:0.86rem;color:#475569;margin-top:4px;">${this.escapeHtml(prog.learnerProfile)}</p>
             </div>
           </div>
         </div>
@@ -234,17 +245,17 @@ class GapMapApp {
               ${programs.map(p => `
                 <tr>
                   <td>
-                    <strong>${p.code}</strong> — ${p.title}
-                    <div style="font-size:0.78rem;color:#64748b;margin-top:3px;">${p.currentQualificationBaseline.slice(0, 95)}...</div>
+                    <strong>${this.escapeHtml(p.code)}</strong> — ${this.escapeHtml(p.title)}
+                    <div style="font-size:0.78rem;color:#64748b;margin-top:3px;">${this.escapeHtml((p.currentQualificationBaseline || '').slice(0, 95))}...</div>
                   </td>
-                  <td>${p.sector}</td>
-                  <td>${(p.targetFlexibleModes || []).join(', ')}</td>
+                  <td>${this.escapeHtml(p.sector)}</td>
+                  <td>${this.escapeHtml((p.targetFlexibleModes || []).join(', '))}</td>
                   <td>${this.getStatusBadge(p.qaStatus)}</td>
                   <td>
                     <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                      <button class="btn btn-secondary btn-sm" onclick="window.store.setSelectedProgram('${p.id}'); app.activeTab='gapboard'; app.render();">Select</button>
-                      <button class="btn btn-secondary btn-sm" onclick="app.openProgramModal('${p.id}')">Edit</button>
-                      <button class="btn btn-danger btn-sm" onclick="app.handleDeleteProgram('${p.id}')">Delete</button>
+                      <button class="btn btn-secondary btn-sm" onclick="window.store.setSelectedProgram('${this.escapeHtml(p.id)}'); app.activeTab='gapboard'; app.render();">Select</button>
+                      <button class="btn btn-secondary btn-sm" onclick="app.openProgramModal('${this.escapeHtml(p.id)}')">Edit</button>
+                      <button class="btn btn-danger btn-sm" onclick="app.handleDeleteProgram('${this.escapeHtml(p.id)}')">Delete</button>
                     </div>
                   </td>
                 </tr>
@@ -266,31 +277,31 @@ class GapMapApp {
         <div class="form-grid">
           <div class="form-group">
             <label>Qualification Code *</label>
-            <input type="text" name="code" required value="${prog?.code || ''}" placeholder="e.g., MTR-NCIII-2026" />
+            <input type="text" name="code" required value="${this.escapeHtml(prog?.code || '')}" placeholder="e.g., MTR-NCIII-2026" />
           </div>
           <div class="form-group">
             <label>Sector / Industry Cluster *</label>
-            <input type="text" name="sector" required value="${prog?.sector || ''}" placeholder="e.g., Industry 4.0 & Automation" />
+            <input type="text" name="sector" required value="${this.escapeHtml(prog?.sector || '')}" placeholder="e.g., Industry 4.0 & Automation" />
           </div>
           <div class="form-group full-width">
             <label>Qualification / Course Title *</label>
-            <input type="text" name="title" required value="${prog?.title || ''}" placeholder="e.g., Mechatronics Servicing NC III" />
+            <input type="text" name="title" required value="${this.escapeHtml(prog?.title || '')}" placeholder="e.g., Mechatronics Servicing NC III" />
           </div>
           <div class="form-group full-width">
             <label>Current Qualification / Course Baseline *</label>
-            <textarea name="currentQualificationBaseline" rows="3" required>${prog?.currentQualificationBaseline || ''}</textarea>
+            <textarea name="currentQualificationBaseline" rows="3" required>${this.escapeHtml(prog?.currentQualificationBaseline || '')}</textarea>
           </div>
           <div class="form-group full-width">
             <label>Industry Skill Demands (Industry 4.0, Green & Digital Economy) *</label>
-            <textarea name="industrySkillDemands" rows="3" required>${prog?.industrySkillDemands || ''}</textarea>
+            <textarea name="industrySkillDemands" rows="3" required>${this.escapeHtml(prog?.industrySkillDemands || '')}</textarea>
           </div>
           <div class="form-group full-width">
             <label>Learner Profile & Needs *</label>
-            <textarea name="learnerProfile" rows="2" required>${prog?.learnerProfile || ''}</textarea>
+            <textarea name="learnerProfile" rows="2" required>${this.escapeHtml(prog?.learnerProfile || '')}</textarea>
           </div>
           <div class="form-group">
             <label>Current Delivery Mode</label>
-            <input type="text" name="currentDeliveryMode" value="${prog?.currentDeliveryMode || 'Face-to-Face Workshop (100% On-Site)'}" />
+            <input type="text" name="currentDeliveryMode" value="${this.escapeHtml(prog?.currentDeliveryMode || 'Face-to-Face Workshop (100% On-Site)')}" />
           </div>
           <div class="form-group">
             <label>Target Flexible Learning Modes</label>
@@ -383,20 +394,20 @@ class GapMapApp {
                 return `
                   <tr>
                     <td>
-                      <strong>${doc.code}</strong> — ${doc.title}
-                      <div style="font-size:0.76rem;color:#64748b;">File: ${doc.fileName} (${Math.round((doc.fileSize || 0) / 1024)} KB)</div>
+                      <strong>${this.escapeHtml(doc.code)}</strong> — ${this.escapeHtml(doc.title)}
+                      <div style="font-size:0.76rem;color:#64748b;">File: ${this.escapeHtml(doc.fileName)} (${Math.max(1, Math.round((doc.fileSize || 0) / 1024))} KB)</div>
                     </td>
-                    <td><span class="badge badge-medium">${doc.docType}</span></td>
-                    <td>${doc.programId === 'ALL' ? 'All Qualifications (Global)' : (linkedProg ? `${linkedProg.code} — ${linkedProg.title}` : doc.programId)}</td>
+                    <td><span class="badge badge-medium">${this.escapeHtml(doc.docType)}</span></td>
+                    <td>${doc.programId === 'ALL' ? 'All Qualifications (Global)' : (linkedProg ? `${this.escapeHtml(linkedProg.code)} — ${this.escapeHtml(linkedProg.title)}` : this.escapeHtml(doc.programId))}</td>
                     <td>
                       <div style="font-size:0.78rem;"><strong>${(doc.competencyUnits || []).length}</strong> competency units detected</div>
-                      <div style="font-size:0.74rem;color:#475569;margin-top:2px;">Keywords: ${(doc.keywords || []).slice(0, 8).join(', ')}</div>
+                      <div style="font-size:0.74rem;color:#475569;margin-top:2px;">Keywords: ${this.escapeHtml((doc.keywords || []).slice(0, 8).join(', '))}</div>
                     </td>
                     <td>
                       <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                        <button class="btn btn-secondary btn-sm" onclick="app.openLibraryPreviewModal('${doc.id}')">Inspect</button>
-                        <button class="btn btn-secondary btn-sm" onclick="app.openLibraryEditModal('${doc.id}')">Edit</button>
-                        <button class="btn btn-danger btn-sm" onclick="app.handleDeleteLibraryDoc('${doc.id}')">Delete</button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openLibraryPreviewModal('${this.escapeHtml(doc.id)}')">Inspect</button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openLibraryEditModal('${this.escapeHtml(doc.id)}')">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="app.handleDeleteLibraryDoc('${this.escapeHtml(doc.id)}')">Delete</button>
                       </div>
                     </td>
                   </tr>
@@ -428,7 +439,7 @@ class GapMapApp {
           <div class="form-group">
             <label>Document Category *</label>
             <select name="docType">
-              ${docTypes.map(t => `<option value="${t}">${t}</option>`).join('')}
+              ${docTypes.map(t => `<option value="${this.escapeHtml(t)}">${this.escapeHtml(t)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group full-width">
@@ -439,11 +450,11 @@ class GapMapApp {
             <label>Link to Qualification / Program</label>
             <select name="programId">
               <option value="ALL">All Qualifications (Global Workshop Reference)</option>
-              ${programs.map(p => `<option value="${p.id}" ${p.id === window.store.state.selectedProgramId ? 'selected' : ''}>${p.code} — ${p.title}</option>`).join('')}
+              ${programs.map(p => `<option value="${this.escapeHtml(p.id)}" ${p.id === window.store.state.selectedProgramId ? 'selected' : ''}>${this.escapeHtml(p.code)} — ${this.escapeHtml(p.title)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group full-width">
-            <label>Upload File (PDF, DOCX, TXT, MD, JSON)</label>
+            <label>Upload File (PDF, DOCX, TXT, MD, CSV, JSON)</label>
             <input type="file" id="libFileInput" accept=".pdf,.docx,.txt,.md,.csv,.json" />
           </div>
           <div class="form-group full-width">
@@ -499,20 +510,33 @@ class GapMapApp {
   openLibraryPreviewModal(id) {
     const doc = this.libraryDocs.find(d => d.id === id);
     if (!doc) return;
+    const units = doc.competencyUnits || [];
     this.openModal(`Inspect Standard: ${doc.code} — ${doc.title}`, `
       <div style="margin-bottom:1rem;">
-        <strong>Detected Competency Units (${(doc.competencyUnits || []).length}):</strong>
-        ${(doc.competencyUnits || []).length === 0
+        <strong>Detected Competency Units (${units.length}):</strong>
+        ${units.length === 0
           ? '<p style="font-size:0.84rem;color:#64748b;">No explicit unit headers matched; full text indexed for keyword & AI analysis.</p>'
           : `<ul style="padding-left:1.2rem;font-size:0.84rem;margin-top:4px;">
-              ${doc.competencyUnits.map(u => `<li>${u} <button class="btn btn-secondary btn-sm" style="margin-left:6px;padding:1px 6px;" onclick="app.convertUnitToGap('${doc.id}', ${JSON.stringify(u).replace(/"/g, '&quot;')})">+ Map as Gap</button></li>`).join('')}
+              ${units.map((u, idx) => `
+                <li style="margin-bottom:4px;">
+                  ${this.escapeHtml(u)}
+                  <button type="button" class="btn btn-secondary btn-sm" style="margin-left:6px;padding:1px 6px;" onclick="app.convertUnitIndexToGap('${this.escapeHtml(doc.id)}', ${idx})">+ Map as Gap</button>
+                </li>
+              `).join('')}
             </ul>`}
       </div>
       <div>
         <strong>Extracted Plain Text Preview (First 2,500 chars):</strong>
-        <pre style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;padding:0.75rem;border-radius:6px;font-size:0.78rem;max-height:240px;overflow-y:auto;margin-top:4px;">${(doc.extractedText || '').slice(0, 2500)}</pre>
+        <pre style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;padding:0.75rem;border-radius:6px;font-size:0.78rem;max-height:240px;overflow-y:auto;margin-top:4px;">${this.escapeHtml((doc.extractedText || '').slice(0, 2500))}</pre>
       </div>
     `, () => this.closeModal());
+  }
+
+  convertUnitIndexToGap(docId, unitIndex) {
+    const doc = this.libraryDocs.find(d => d.id === docId);
+    const unitTitle = doc?.competencyUnits?.[unitIndex];
+    if (!unitTitle) return;
+    this.convertUnitToGap(docId, unitTitle);
   }
 
   convertUnitToGap(docId, unitTitle) {
@@ -543,22 +567,22 @@ class GapMapApp {
         <div class="form-grid">
           <div class="form-group">
             <label>Standard Code *</label>
-            <input type="text" name="code" required value="${doc.code}" />
+            <input type="text" name="code" required value="${this.escapeHtml(doc.code)}" />
           </div>
           <div class="form-group">
             <label>Linked Qualification</label>
             <select name="programId">
               <option value="ALL" ${doc.programId === 'ALL' ? 'selected' : ''}>All Qualifications</option>
-              ${programs.map(p => `<option value="${p.id}" ${doc.programId === p.id ? 'selected' : ''}>${p.code} — ${p.title}</option>`).join('')}
+              ${programs.map(p => `<option value="${this.escapeHtml(p.id)}" ${doc.programId === p.id ? 'selected' : ''}>${this.escapeHtml(p.code)} — ${this.escapeHtml(p.title)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group full-width">
             <label>Document Title *</label>
-            <input type="text" name="title" required value="${doc.title}" />
+            <input type="text" name="title" required value="${this.escapeHtml(doc.title)}" />
           </div>
           <div class="form-group full-width">
             <label>Indexed Standard Content *</label>
-            <textarea name="extractedText" rows="6" required>${doc.extractedText || ''}</textarea>
+            <textarea name="extractedText" rows="6" required>${this.escapeHtml(doc.extractedText || '')}</textarea>
           </div>
         </div>
       </form>
@@ -604,7 +628,7 @@ class GapMapApp {
     return `
       <div class="page-header">
         <div class="page-title">
-          <h2>Interactive Gap Mapping Board — ${prog.code}</h2>
+          <h2>Interactive Gap Mapping Board — ${this.escapeHtml(prog.code)}</h2>
           <p>Compare current qualification against industry demands & learner profiles across 4 TVET pillars.</p>
         </div>
         <div class="header-actions">
@@ -617,10 +641,10 @@ class GapMapApp {
         <div class="card" style="margin-bottom:1rem;">
           <div class="card-header">
             <h3>Linked Reference Standards for Benchmarking (${linkedDocs.length})</h3>
-            <button class="btn btn-secondary btn-sm" onclick="app.openLibraryPreviewModal('${linkedDocs[0].id}')">Inspect Extracted Units</button>
+            <button class="btn btn-secondary btn-sm" onclick="app.openLibraryPreviewModal('${this.escapeHtml(linkedDocs[0].id)}')">Inspect Extracted Units</button>
           </div>
           <div class="card-body" style="padding:0.85rem 1.25rem;font-size:0.84rem;">
-            <strong>Active Standards:</strong> ${linkedDocs.map(d => `${d.code} (${d.title})`).join(' | ')}
+            <strong>Active Standards:</strong> ${linkedDocs.map(d => `${this.escapeHtml(d.code)} (${this.escapeHtml(d.title)})`).join(' | ')}
           </div>
         </div>
       ` : ''}
@@ -631,24 +655,24 @@ class GapMapApp {
           return `
             <div class="board-column">
               <div class="board-col-header">
-                <span class="board-col-title">${cat.key}</span>
+                <span class="board-col-title">${this.escapeHtml(cat.key)}</span>
                 <span class="badge badge-draft">${items.length}</span>
               </div>
               ${items.length === 0 ? `<div style="font-size:0.8rem;color:#64748b;text-align:center;padding:1.5rem 0;">No gaps mapped in this pillar yet.</div>` : ''}
               ${items.map(g => `
                 <div class="sticky-card ${cat.cls}">
                   <div class="sticky-meta">
-                    <span class="badge badge-${g.severity.toLowerCase()}">${g.severity}</span>
+                    <span class="badge badge-${this.escapeHtml((g.severity || 'high').toLowerCase())}">${this.escapeHtml(g.severity)}</span>
                     <span>${g.qaVerified ? '&#10003; QA Verified' : 'Pending QA'}</span>
                   </div>
-                  <div class="sticky-title">${g.title}</div>
-                  <div class="sticky-detail"><strong>Current:</strong> ${g.currentState}</div>
-                  <div class="sticky-detail"><strong>Desired:</strong> ${g.desiredState}</div>
-                  <div class="sticky-detail"><strong>Learner Impact:</strong> ${g.learnerImpact}</div>
+                  <div class="sticky-title">${this.escapeHtml(g.title)}</div>
+                  <div class="sticky-detail"><strong>Current:</strong> ${this.escapeHtml(g.currentState)}</div>
+                  <div class="sticky-detail"><strong>Desired:</strong> ${this.escapeHtml(g.desiredState)}</div>
+                  <div class="sticky-detail"><strong>Learner Impact:</strong> ${this.escapeHtml(g.learnerImpact)}</div>
                   <div class="sticky-actions">
-                    ${window.store.canApproveQA() ? `<button class="btn btn-secondary btn-sm" onclick="app.toggleGapQA('${g.id}')">${g.qaVerified ? 'Unverify' : 'Verify QA'}</button>` : ''}
-                    <button class="btn btn-secondary btn-sm" onclick="app.openGapModal('${g.id}')">Edit</button>
-                    <button class="btn btn-danger btn-sm" onclick="app.handleDeleteGap('${g.id}')">Del</button>
+                    ${window.store.canApproveQA() ? `<button class="btn btn-secondary btn-sm" onclick="app.toggleGapQA('${this.escapeHtml(g.id)}')">${g.qaVerified ? 'Unverify' : 'Verify QA'}</button>` : ''}
+                    <button class="btn btn-secondary btn-sm" onclick="app.openGapModal('${this.escapeHtml(g.id)}')">Edit</button>
+                    <button class="btn btn-danger btn-sm" onclick="app.handleDeleteGap('${this.escapeHtml(g.id)}')">Del</button>
                   </div>
                 </div>
               `).join('')}
@@ -670,7 +694,7 @@ class GapMapApp {
           <div class="form-group">
             <label>TVET Pillar Category *</label>
             <select name="category">
-              ${categories.map(c => `<option value="${c}" ${gap?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+              ${categories.map(c => `<option value="${this.escapeHtml(c)}" ${gap?.category === c ? 'selected' : ''}>${this.escapeHtml(c)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group">
@@ -681,19 +705,19 @@ class GapMapApp {
           </div>
           <div class="form-group full-width">
             <label>Gap Title *</label>
-            <input type="text" name="title" required value="${gap?.title || ''}" placeholder="e.g., Absence of IIoT Telemetry & Smart Sensor Diagnostics" />
+            <input type="text" name="title" required value="${this.escapeHtml(gap?.title || '')}" placeholder="e.g., Absence of IIoT Telemetry & Smart Sensor Diagnostics" />
           </div>
           <div class="form-group full-width">
             <label>Current Qualification State *</label>
-            <textarea name="currentState" rows="2" required>${gap?.currentState || ''}</textarea>
+            <textarea name="currentState" rows="2" required>${this.escapeHtml(gap?.currentState || '')}</textarea>
           </div>
           <div class="form-group full-width">
             <label>Desired Industry / Future-of-Work State *</label>
-            <textarea name="desiredState" rows="2" required>${gap?.desiredState || ''}</textarea>
+            <textarea name="desiredState" rows="2" required>${this.escapeHtml(gap?.desiredState || '')}</textarea>
           </div>
           <div class="form-group full-width">
             <label>Learner Profile Impact *</label>
-            <textarea name="learnerImpact" rows="2" required>${gap?.learnerImpact || ''}</textarea>
+            <textarea name="learnerImpact" rows="2" required>${this.escapeHtml(gap?.learnerImpact || '')}</textarea>
           </div>
         </div>
       </form>
@@ -774,17 +798,17 @@ class GapMapApp {
               ${opps.map(o => `
                 <tr>
                   <td>
-                    <strong>${o.title}</strong>
-                    <div style="font-size:0.8rem;color:#475569;margin-top:3px;">${o.description}</div>
+                    <strong>${this.escapeHtml(o.title)}</strong>
+                    <div style="font-size:0.8rem;color:#475569;margin-top:3px;">${this.escapeHtml(o.description)}</div>
                   </td>
-                  <td>${o.themePillar}</td>
-                  <td><span class="badge badge-medium">${o.learningMode}</span></td>
+                  <td>${this.escapeHtml(o.themePillar)}</td>
+                  <td><span class="badge badge-medium">${this.escapeHtml(o.learningMode)}</span></td>
                   <td>Impact: <strong>${o.impactScore}/5</strong><br/>Feasibility: <strong>${o.feasibilityScore}/5</strong></td>
-                  <td><span class="badge ${o.status === 'Human QA Verified' ? 'badge-approved' : 'badge-pending-qa'}">${o.status}</span></td>
+                  <td><span class="badge ${o.status === 'Human QA Verified' ? 'badge-approved' : 'badge-pending-qa'}">${this.escapeHtml(o.status)}</span></td>
                   <td>
                     <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                      <button class="btn btn-secondary btn-sm" onclick="app.openOpportunityModal('${o.id}')">Edit</button>
-                      <button class="btn btn-danger btn-sm" onclick="app.handleDeleteOpp('${o.id}')">Delete</button>
+                      <button class="btn btn-secondary btn-sm" onclick="app.openOpportunityModal('${this.escapeHtml(o.id)}')">Edit</button>
+                      <button class="btn btn-danger btn-sm" onclick="app.handleDeleteOpp('${this.escapeHtml(o.id)}')">Delete</button>
                     </div>
                   </td>
                 </tr>
@@ -808,12 +832,12 @@ class GapMapApp {
         <div class="form-grid">
           <div class="form-group full-width">
             <label>Opportunity Title *</label>
-            <input type="text" name="title" required value="${opp?.title || ''}" placeholder="e.g., Cloud PLC & IIoT Digital Twin Sandbox Lab" />
+            <input type="text" name="title" required value="${this.escapeHtml(opp?.title || '')}" placeholder="e.g., Cloud PLC & IIoT Digital Twin Sandbox Lab" />
           </div>
           <div class="form-group">
             <label>Theme Pillar *</label>
             <select name="themePillar">
-              ${pillars.map(p => `<option value="${p}" ${opp?.themePillar === p ? 'selected' : ''}>${p}</option>`).join('')}
+              ${pillars.map(p => `<option value="${this.escapeHtml(p)}" ${opp?.themePillar === p ? 'selected' : ''}>${this.escapeHtml(p)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group">
@@ -826,12 +850,12 @@ class GapMapApp {
             <label>Linked Gap Item</label>
             <select name="linkedGapId">
               <option value="">-- General / Cross-Cutting --</option>
-              ${gaps.map(g => `<option value="${g.id}" ${opp?.linkedGapId === g.id ? 'selected' : ''}>${g.title}</option>`).join('')}
+              ${gaps.map(g => `<option value="${this.escapeHtml(g.id)}" ${opp?.linkedGapId === g.id ? 'selected' : ''}>${this.escapeHtml(g.title)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group full-width">
             <label>Intervention Description *</label>
-            <textarea name="description" rows="3" required>${opp?.description || ''}</textarea>
+            <textarea name="description" rows="3" required>${this.escapeHtml(opp?.description || '')}</textarea>
           </div>
           <div class="form-group">
             <label>Industry & Learner Impact (1–5)</label>
@@ -902,23 +926,23 @@ class GapMapApp {
           <form id="psForm" class="form-grid">
             <div class="form-group full-width">
               <label>1. Core Curriculum & Delivery Problem *</label>
-              <textarea name="coreProblem" rows="2">${ps.coreProblem || ''}</textarea>
+              <textarea name="coreProblem" rows="2">${this.escapeHtml(ps.coreProblem || '')}</textarea>
             </div>
             <div class="form-group">
               <label>2. Target Learner Profile & Barriers *</label>
-              <textarea name="targetLearners" rows="3">${ps.targetLearners || ''}</textarea>
+              <textarea name="targetLearners" rows="3">${this.escapeHtml(ps.targetLearners || '')}</textarea>
             </div>
             <div class="form-group">
               <label>3. Industry 4.0 / Green / Digital Economy Driver *</label>
-              <textarea name="industryDriver" rows="3">${ps.industryDriver || ''}</textarea>
+              <textarea name="industryDriver" rows="3">${this.escapeHtml(ps.industryDriver || '')}</textarea>
             </div>
             <div class="form-group">
               <label>4. Proposed Flexible TVET Intervention *</label>
-              <textarea name="proposedIntervention" rows="3">${ps.proposedIntervention || ''}</textarea>
+              <textarea name="proposedIntervention" rows="3">${this.escapeHtml(ps.proposedIntervention || '')}</textarea>
             </div>
             <div class="form-group">
               <label>5. Expected Measurable Outcomes & KPIs *</label>
-              <textarea name="expectedOutcomes" rows="3">${ps.expectedOutcomes || ''}</textarea>
+              <textarea name="expectedOutcomes" rows="3">${this.escapeHtml(ps.expectedOutcomes || '')}</textarea>
             </div>
           </form>
         </div>
@@ -928,21 +952,21 @@ class GapMapApp {
         <div class="one-pager-header">
           <div>
             <div style="font-size:0.75rem;text-transform:uppercase;color:#0284c7;font-weight:700;">TVET Innovation Workshop — One-Page Problem Statement</div>
-            <h3 style="font-size:1.3rem;margin-top:2px;">${prog.code}: ${prog.title}</h3>
+            <h3 style="font-size:1.3rem;margin-top:2px;">${this.escapeHtml(prog.code)}: ${this.escapeHtml(prog.title)}</h3>
           </div>
           <div>${this.getStatusBadge(prog.qaStatus)}</div>
         </div>
-        <div class="one-pager-section"><h4>1. Core Problem Statement</h4><p>${ps.coreProblem || '<em>Pending entry...</em>'}</p></div>
-        <div class="one-pager-section"><h4>2. Target Learners & Accessibility Context</h4><p>${ps.targetLearners || '<em>Pending entry...</em>'}</p></div>
-        <div class="one-pager-section"><h4>3. Industry & Future-of-Work Drivers</h4><p>${ps.industryDriver || '<em>Pending entry...</em>'}</p></div>
-        <div class="one-pager-section"><h4>4. Proposed TVET Innovation & Flexible Delivery Model</h4><p>${ps.proposedIntervention || '<em>Pending entry...</em>'}</p></div>
+        <div class="one-pager-section"><h4>1. Core Problem Statement</h4><p>${this.escapeHtml(ps.coreProblem) || '<em>Pending entry...</em>'}</p></div>
+        <div class="one-pager-section"><h4>2. Target Learners & Accessibility Context</h4><p>${this.escapeHtml(ps.targetLearners) || '<em>Pending entry...</em>'}</p></div>
+        <div class="one-pager-section"><h4>3. Industry & Future-of-Work Drivers</h4><p>${this.escapeHtml(ps.industryDriver) || '<em>Pending entry...</em>'}</p></div>
+        <div class="one-pager-section"><h4>4. Proposed TVET Innovation & Flexible Delivery Model</h4><p>${this.escapeHtml(ps.proposedIntervention) || '<em>Pending entry...</em>'}</p></div>
         <div class="one-pager-section">
           <h4>5. Linked Innovation Opportunities (${opps.length})</h4>
           <ul style="padding-left:1.2rem;font-size:0.88rem;">
-            ${opps.map(o => `<li><strong>${o.title}</strong> (${o.learningMode} — ${o.themePillar})</li>`).join('')}
+            ${opps.map(o => `<li><strong>${this.escapeHtml(o.title)}</strong> (${this.escapeHtml(o.learningMode)} — ${this.escapeHtml(o.themePillar)})</li>`).join('')}
           </ul>
         </div>
-        <div class="one-pager-section"><h4>6. Expected Measurable Outcomes</h4><p>${ps.expectedOutcomes || '<em>Pending entry...</em>'}</p></div>
+        <div class="one-pager-section"><h4>6. Expected Measurable Outcomes</h4><p>${this.escapeHtml(ps.expectedOutcomes) || '<em>Pending entry...</em>'}</p></div>
       </div>
     `;
   }
@@ -997,22 +1021,22 @@ class GapMapApp {
                 <div style="font-size:2rem;font-weight:800;color:#4f46e5;">${qa.score !== null ? qa.score + '/100' : 'Manual Review'}</div>
               </div>
               <div>
-                <div style="font-size:0.82rem;"><strong>Engine:</strong> ${qa.engine}</div>
+                <div style="font-size:0.82rem;"><strong>Engine:</strong> ${this.escapeHtml(qa.engine)}</div>
                 <div style="font-size:0.82rem;"><strong>Evaluated:</strong> ${qa.evaluatedAt ? new Date(qa.evaluatedAt).toLocaleString() : 'N/A'}</div>
-                ${(qa.referencedDocs || []).length > 0 ? `<div style="font-size:0.82rem;"><strong>Standards Grounded:</strong> ${qa.referencedDocs.join(', ')}</div>` : ''}
+                ${(qa.referencedDocs || []).length > 0 ? `<div style="font-size:0.82rem;"><strong>Standards Grounded:</strong> ${this.escapeHtml(qa.referencedDocs.join(', '))}</div>` : ''}
               </div>
             </div>
             <div class="form-grid">
               <div>
                 <strong>Identified Strengths</strong>
                 <ul style="padding-left:1.2rem;margin-top:0.4rem;font-size:0.86rem;">
-                  ${(qa.strengths || []).map(s => `<li>${s}</li>`).join('')}
+                  ${(qa.strengths || []).map(s => `<li>${this.escapeHtml(s)}</li>`).join('')}
                 </ul>
               </div>
               <div>
                 <strong>AI Recommendations for Improvement</strong>
                 <ul style="padding-left:1.2rem;margin-top:0.4rem;font-size:0.86rem;">
-                  ${(qa.recommendations || []).map(r => `<li>${r}</li>`).join('')}
+                  ${(qa.recommendations || []).map(r => `<li>${this.escapeHtml(r)}</li>`).join('')}
                 </ul>
               </div>
             </div>
@@ -1031,12 +1055,12 @@ class GapMapApp {
           </p>
           <div class="form-group">
             <label>Human QA Reviewer Notes & Verification Comments</label>
-            <textarea id="humanQaNotes" rows="3" ${!canApprove ? 'disabled' : ''}>${qa?.qaNotes || ''}</textarea>
+            <textarea id="humanQaNotes" rows="3" ${!canApprove ? 'disabled' : ''}>${this.escapeHtml(qa?.qaNotes || '')}</textarea>
           </div>
           ${canApprove ? `
             <button class="btn btn-success" onclick="app.handleApproveQA()">&#10003; Finalize & Approve Quality Assurance</button>
           ` : `
-            <div class="badge badge-pending-qa">Current role (${window.store.getCurrentUser().role}) is view-only for QA sign-off. Switch to QA Evaluator or System Admin in top bar to finalize.</div>
+            <div class="badge badge-pending-qa">Current role (${this.escapeHtml(window.store.getCurrentUser().role)}) is view-only for QA sign-off. Switch to QA Evaluator or System Admin in top bar to finalize.</div>
           `}
         </div>
       </div>
@@ -1103,18 +1127,18 @@ class GapMapApp {
       <div class="one-pager-sheet">
         <div class="one-pager-header">
           <div>
-            <div style="font-size:0.75rem;text-transform:uppercase;color:#0284c7;font-weight:700;">${window.store.state.settings.organizationName}</div>
+            <div style="font-size:0.75rem;text-transform:uppercase;color:#0284c7;font-weight:700;">${this.escapeHtml(window.store.state.settings.organizationName)}</div>
             <h3 style="font-size:1.35rem;margin-top:2px;">TVET Innovation Gap Map & Problem Statement</h3>
-            <div style="font-size:0.84rem;color:#475569;">${prog.code} — ${prog.title} (${prog.sector})</div>
+            <div style="font-size:0.84rem;color:#475569;">${this.escapeHtml(prog.code)} — ${this.escapeHtml(prog.title)} (${this.escapeHtml(prog.sector)})</div>
           </div>
           <div>${this.getStatusBadge(prog.qaStatus)}</div>
         </div>
 
         <div class="one-pager-section">
           <h4>A. Qualification Baseline, Industry Demands & Learner Needs</h4>
-          <p style="font-size:0.86rem;margin-bottom:6px;"><strong>Baseline:</strong> ${prog.currentQualificationBaseline}</p>
-          <p style="font-size:0.86rem;margin-bottom:6px;"><strong>Industry Demands:</strong> ${prog.industrySkillDemands}</p>
-          <p style="font-size:0.86rem;"><strong>Learner Profile:</strong> ${prog.learnerProfile}</p>
+          <p style="font-size:0.86rem;margin-bottom:6px;"><strong>Baseline:</strong> ${this.escapeHtml(prog.currentQualificationBaseline)}</p>
+          <p style="font-size:0.86rem;margin-bottom:6px;"><strong>Industry Demands:</strong> ${this.escapeHtml(prog.industrySkillDemands)}</p>
+          <p style="font-size:0.86rem;"><strong>Learner Profile:</strong> ${this.escapeHtml(prog.learnerProfile)}</p>
         </div>
 
         <div class="one-pager-section">
@@ -1124,10 +1148,10 @@ class GapMapApp {
             <tbody>
               ${gaps.map(g => `
                 <tr>
-                  <td>${g.category}</td>
-                  <td><strong>${g.title}</strong></td>
-                  <td>${g.currentState} &rarr; <em>${g.desiredState}</em></td>
-                  <td>${g.severity}</td>
+                  <td>${this.escapeHtml(g.category)}</td>
+                  <td><strong>${this.escapeHtml(g.title)}</strong></td>
+                  <td>${this.escapeHtml(g.currentState)} &rarr; <em>${this.escapeHtml(g.desiredState)}</em></td>
+                  <td>${this.escapeHtml(g.severity)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1141,9 +1165,9 @@ class GapMapApp {
             <tbody>
               ${opps.map(o => `
                 <tr>
-                  <td><strong>${o.title}</strong>: ${o.description}</td>
-                  <td>${o.themePillar}</td>
-                  <td>${o.learningMode}</td>
+                  <td><strong>${this.escapeHtml(o.title)}</strong>: ${this.escapeHtml(o.description)}</td>
+                  <td>${this.escapeHtml(o.themePillar)}</td>
+                  <td>${this.escapeHtml(o.learningMode)}</td>
                   <td>I:${o.impactScore}/5, F:${o.feasibilityScore}/5</td>
                 </tr>
               `).join('')}
@@ -1153,17 +1177,17 @@ class GapMapApp {
 
         <div class="one-pager-section">
           <h4>D. One-Page Executive Problem Statement</h4>
-          <p style="font-size:0.86rem;margin-bottom:5px;"><strong>Core Problem:</strong> ${ps.coreProblem || 'N/A'}</p>
-          <p style="font-size:0.86rem;margin-bottom:5px;"><strong>Proposed Intervention:</strong> ${ps.proposedIntervention || 'N/A'}</p>
-          <p style="font-size:0.86rem;"><strong>Expected Outcomes:</strong> ${ps.expectedOutcomes || 'N/A'}</p>
+          <p style="font-size:0.86rem;margin-bottom:5px;"><strong>Core Problem:</strong> ${this.escapeHtml(ps.coreProblem) || 'N/A'}</p>
+          <p style="font-size:0.86rem;margin-bottom:5px;"><strong>Proposed Intervention:</strong> ${this.escapeHtml(ps.proposedIntervention) || 'N/A'}</p>
+          <p style="font-size:0.86rem;"><strong>Expected Outcomes:</strong> ${this.escapeHtml(ps.expectedOutcomes) || 'N/A'}</p>
         </div>
 
         <div class="one-pager-section" style="margin-bottom:0;">
           <h4>E. Quality Assurance & Governance Sign-Off</h4>
           <p style="font-size:0.84rem;">
-            <strong>Status:</strong> ${prog.qaStatus} |
-            <strong>Verified By:</strong> ${prog.aiAssessment?.verifiedBy || 'Pending Human QA Sign-Off'} |
-            <strong>Notes:</strong> ${prog.aiAssessment?.qaNotes || 'N/A'}
+            <strong>Status:</strong> ${this.escapeHtml(prog.qaStatus)} |
+            <strong>Verified By:</strong> ${this.escapeHtml(prog.aiAssessment?.verifiedBy || 'Pending Human QA Sign-Off')} |
+            <strong>Notes:</strong> ${this.escapeHtml(prog.aiAssessment?.qaNotes || 'N/A')}
           </p>
         </div>
       </div>
@@ -1199,14 +1223,14 @@ class GapMapApp {
             <tbody>
               ${users.map(u => `
                 <tr>
-                  <td><strong>${u.name}</strong></td>
-                  <td>${u.email}</td>
-                  <td><span class="badge badge-medium">${u.role}</span></td>
-                  <td>${u.department}</td>
-                  <td><span class="badge ${u.status === 'Active' ? 'badge-approved' : 'badge-draft'}">${u.status}</span></td>
+                  <td><strong>${this.escapeHtml(u.name)}</strong></td>
+                  <td>${this.escapeHtml(u.email)}</td>
+                  <td><span class="badge badge-medium">${this.escapeHtml(u.role)}</span></td>
+                  <td>${this.escapeHtml(u.department)}</td>
+                  <td><span class="badge ${u.status === 'Active' ? 'badge-approved' : 'badge-draft'}">${this.escapeHtml(u.status)}</span></td>
                   <td>
-                    <button class="btn btn-secondary btn-sm" onclick="app.openUserModal('${u.id}')">Edit</button>
-                    <button class="btn btn-danger btn-sm" onclick="app.handleDeleteUser('${u.id}')">Delete</button>
+                    <button class="btn btn-secondary btn-sm" onclick="app.openUserModal('${this.escapeHtml(u.id)}')">Edit</button>
+                    <button class="btn btn-danger btn-sm" onclick="app.handleDeleteUser('${this.escapeHtml(u.id)}')">Delete</button>
                   </td>
                 </tr>
               `).join('')}
@@ -1224,26 +1248,27 @@ class GapMapApp {
           <form id="settingsForm" class="form-grid">
             <div class="form-group">
               <label>Organization / Institution Name</label>
-              <input type="text" name="organizationName" value="${settings.organizationName}" />
+              <input type="text" name="organizationName" value="${this.escapeHtml(settings.organizationName)}" />
             </div>
             <div class="form-group">
               <label>AI Evaluation Engine Provider</label>
               <select name="aiProvider">
                 <option value="builtin" ${settings.aiProvider === 'builtin' ? 'selected' : ''}>Built-in TVET Heuristic Engine (Offline + Library Standards)</option>
-                <option value="openai_compatible" ${settings.aiProvider === 'openai_compatible' ? 'selected' : ''}>External OpenAI-Compatible REST API (RAG-Grounded)</option>
+                <option value="openai_compatible" ${settings.aiProvider === 'openai_compatible' ? 'selected' : ''}>External OpenAI-Compatible REST API (OpenAI / Gemini / OpenRouter)</option>
+                <option value="anthropic" ${settings.aiProvider === 'anthropic' ? 'selected' : ''}>Anthropic Claude Messages API (Direct sk-ant-...)</option>
               </select>
             </div>
             <div class="form-group">
               <label>External API Endpoint URL (Optional)</label>
-              <input type="text" name="aiEndpoint" value="${settings.aiEndpoint}" />
+              <input type="text" name="aiEndpoint" value="${this.escapeHtml(settings.aiEndpoint)}" />
             </div>
             <div class="form-group">
               <label>External Model Name</label>
-              <input type="text" name="aiModel" value="${settings.aiModel}" />
+              <input type="text" name="aiModel" value="${this.escapeHtml(settings.aiModel)}" />
             </div>
             <div class="form-group full-width">
               <label>External API Key (Stored locally in browser device storage only)</label>
-              <input type="password" name="aiApiKey" value="${settings.aiApiKey}" placeholder="sk-..." />
+              <input type="password" name="aiApiKey" value="${this.escapeHtml(settings.aiApiKey)}" placeholder="sk-... or sk-ant-..." />
             </div>
           </form>
         </div>
@@ -1258,8 +1283,8 @@ class GapMapApp {
               ${auditLogs.slice(0, 15).map(l => `
                 <tr>
                   <td style="white-space:nowrap;">${new Date(l.timestamp).toLocaleString()}</td>
-                  <td><code>${l.action}</code></td>
-                  <td>${l.details}</td>
+                  <td><code>${this.escapeHtml(l.action)}</code></td>
+                  <td>${this.escapeHtml(l.details)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1277,11 +1302,11 @@ class GapMapApp {
         <div class="form-grid">
           <div class="form-group">
             <label>Full Name *</label>
-            <input type="text" name="name" required value="${user?.name || ''}" />
+            <input type="text" name="name" required value="${this.escapeHtml(user?.name || '')}" />
           </div>
           <div class="form-group">
             <label>Email Address *</label>
-            <input type="email" name="email" required value="${user?.email || ''}" />
+            <input type="email" name="email" required value="${this.escapeHtml(user?.email || '')}" />
           </div>
           <div class="form-group">
             <label>System Role *</label>
@@ -1298,7 +1323,7 @@ class GapMapApp {
           </div>
           <div class="form-group full-width">
             <label>Department / TVET Trade Area *</label>
-            <input type="text" name="department" required value="${user?.department || ''}" />
+            <input type="text" name="department" required value="${this.escapeHtml(user?.department || '')}" />
           </div>
         </div>
       </form>
