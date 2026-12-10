@@ -11,10 +11,12 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+  <!-- Client-side PDF & DOCX Parsers for Reference Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Sidebar Navigation -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo">GM</div>
@@ -29,6 +31,9 @@
         <button class="nav-item active" data-tab="dashboard">Dashboard &amp; Overview</button>
         <button class="nav-item" data-tab="programs">
           Qualifications &amp; Inputs <span class="nav-badge" id="badgePrograms">0</span>
+        </button>
+        <button class="nav-item" data-tab="library">
+          Reference Library <span class="nav-badge" id="badgeLibrary">0</span>
         </button>
         <button class="nav-item" data-tab="gapboard">
           Gap Mapping Board <span class="nav-badge" id="badgeGaps">0</span>
@@ -50,7 +55,6 @@
       </div>
     </aside>
 
-    <!-- Main Workspace -->
     <div class="main-wrapper">
       <header class="topbar">
         <div class="topbar-left">
@@ -72,7 +76,6 @@
     </div>
   </div>
 
-  <!-- Universal CRUD Modal -->
   <div class="modal-backdrop" id="crudModal">
     <div class="modal-dialog">
       <div class="modal-header">
@@ -90,6 +93,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="js/store.js"></script>
+  <script src="js/library-store.js"></script>
   <script src="js/ai-evaluator.js"></script>
   <script src="js/exporter.js"></script>
   <script src="js/app.js"></script>
