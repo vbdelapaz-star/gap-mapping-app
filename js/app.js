@@ -1,5 +1,5 @@
 /**
- * Gap Mapping UI Controller
+ * Gap Mapping UI Controller (with Reference Library & Standards Benchmarking)
  * Renders all views, manages complete CRUD modals across every panel,
  * enforces Human-in-the-Loop QA sign-off, and coordinates exports.
  */
@@ -7,13 +7,26 @@
 class GapMapApp {
   constructor() {
     this.activeTab = 'dashboard';
+    this.libraryDocs = [];
     this.init();
   }
 
-  init() {
+  async init() {
     this.bindNavigation();
     this.bindGlobalSelectors();
+    await this.refreshLibraryCache();
     this.render();
+  }
+
+  async refreshLibraryCache() {
+    if (window.libraryStore) {
+      try {
+        this.libraryDocs = await window.libraryStore.getAllDocuments();
+      } catch (e) {
+        console.warn('Library IndexedDB read warning:', e);
+        this.libraryDocs = [];
+      }
+    }
   }
 
   toast(message) {
@@ -22,7 +35,7 @@ class GapMapApp {
     el.className = 'toast';
     el.textContent = message;
     container.appendChild(el);
-    setTimeout(() => el.remove(), 3600);
+    setTimeout(() => el.remove(), 3800);
   }
 
   bindNavigation() {
@@ -57,31 +70,27 @@ class GapMapApp {
     const currentUser = window.store.getCurrentUser();
     const selectedProg = window.store.getSelectedProgram();
 
-    // Update Nav Active States
     document.querySelectorAll('.nav-item[data-tab]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === this.activeTab);
     });
 
-    // Update Badges
     const gaps = selectedProg ? window.store.getGapsByProgram(selectedProg.id) : [];
     const opps = selectedProg ? window.store.getOpportunitiesByProgram(selectedProg.id) : [];
     document.getElementById('badgePrograms').textContent = state.programs.length;
+    document.getElementById('badgeLibrary').textContent = this.libraryDocs.length;
     document.getElementById('badgeGaps').textContent = gaps.length;
     document.getElementById('badgeOpps').textContent = `${opps.length}/5`;
 
-    // Populate Program Selector
     const progSel = document.getElementById('programSelect');
     progSel.innerHTML = state.programs.map(p =>
       `<option value="${p.id}" ${p.id === selectedProg?.id ? 'selected' : ''}>${p.code} — ${p.title}</option>`
     ).join('');
 
-    // Populate User Role Switcher
     const userSel = document.getElementById('userSwitcher');
     userSel.innerHTML = state.users.filter(u => u.status === 'Active').map(u =>
       `<option value="${u.id}" ${u.id === currentUser?.id ? 'selected' : ''}>${u.name} (${u.role})</option>`
     ).join('');
 
-    // Hide/show admin tab
     const adminBtn = document.querySelector('.nav-item[data-tab="admin"]');
     if (adminBtn) {
       adminBtn.style.display = window.store.isAdmin() ? 'flex' : 'none';
@@ -97,6 +106,7 @@ class GapMapApp {
     switch (this.activeTab) {
       case 'dashboard': view.innerHTML = this.renderDashboard(); break;
       case 'programs': view.innerHTML = this.renderPrograms(); break;
+      case 'library': view.innerHTML = this.renderLibrary(); break;
       case 'gapboard': view.innerHTML = this.renderGapBoard(); break;
       case 'opportunities': view.innerHTML = this.renderOpportunities(); break;
       case 'problem': view.innerHTML = this.renderProblemStatement(); break;
@@ -118,6 +128,7 @@ class GapMapApp {
     if (!prog) return `<div class="card"><div class="card-body">No program found. Create a qualification first.</div></div>`;
     const gaps = window.store.getGapsByProgram(prog.id);
     const opps = window.store.getOpportunitiesByProgram(prog.id);
+    const linkedDocs = this.libraryDocs.filter(d => d.programId === prog.id || d.programId === 'ALL');
     const verifiedGaps = gaps.filter(g => g.qaVerified).length;
 
     return `
@@ -128,6 +139,7 @@ class GapMapApp {
         </div>
         <div class="header-actions">
           ${this.getStatusBadge(prog.qaStatus)}
+          <button class="btn btn-secondary" onclick="app.activeTab='library'; app.render();">Reference Library (${linkedDocs.length})</button>
           <button class="btn btn-primary" onclick="app.activeTab='gapboard'; app.render();">Open Gap Map Board</button>
         </div>
       </div>
@@ -156,14 +168,14 @@ class GapMapApp {
           <span class="kpi-sub">${opps.length >= 3 && opps.length <= 5 ? 'Within workshop target range' : 'Adjust to 3–5 opportunities'}</span>
         </div>
         <div class="kpi-card">
+          <span class="kpi-label">Linked Reference Standards</span>
+          <span class="kpi-value">${linkedDocs.length}</span>
+          <span class="kpi-sub">Indexed in local browser library</span>
+        </div>
+        <div class="kpi-card">
           <span class="kpi-label">AI Advisory Score</span>
           <span class="kpi-value">${prog.aiAssessment?.score ?? '—'}<small style="font-size:0.9rem;">/100</small></span>
           <span class="kpi-sub">${prog.aiAssessment ? 'Evaluated (Human QA required)' : 'Not yet run'}</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Target Flexible Modes</span>
-          <span class="kpi-value" style="font-size:1.15rem;margin:0.65rem 0;">${(prog.targetFlexibleModes || []).join(', ')}</span>
-          <span class="kpi-sub">From: ${prog.currentDeliveryMode}</span>
         </div>
       </div>
 
@@ -331,11 +343,257 @@ class GapMapApp {
     }
   }
 
-  /* ==================== 3. MIRO-STYLE GAP MAPPING BOARD (CRUD) ==================== */
+  /* ==================== 3. REFERENCE & QUALIFICATION STANDARDS LIBRARY (CRUD) ==================== */
+  renderLibrary() {
+    const programs = window.store.state.programs;
+    return `
+      <div class="page-header">
+        <div class="page-title">
+          <h2>National Qualification Standards & Reference Library</h2>
+          <p>Upload Training Regulations (PDF, DOCX, TXT, MD) or paste standards to ground Gap Mapping and AI Evaluation.</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-primary" onclick="app.openLibraryUploadModal()">+ Upload / Add Reference Standard</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Stored Reference Materials (${this.libraryDocs.length})</h3>
+          <span style="font-size:0.78rem;color:#64748b;">Stored locally in IndexedDB</span>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Code & Document Title</th>
+                <th>Document Type</th>
+                <th>Linked Qualification</th>
+                <th>Extracted Competency Units & Keywords</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${this.libraryDocs.length === 0 ? `
+                <tr><td colspan="5" style="text-align:center;color:#64748b;padding:1.5rem;">
+                  No National Qualification Standards uploaded yet. Click <strong>+ Upload / Add Reference Standard</strong> to add PDF, DOCX, or TXT standards.
+                </td></tr>
+              ` : this.libraryDocs.map(doc => {
+                const linkedProg = programs.find(p => p.id === doc.programId);
+                return `
+                  <tr>
+                    <td>
+                      <strong>${doc.code}</strong> — ${doc.title}
+                      <div style="font-size:0.76rem;color:#64748b;">File: ${doc.fileName} (${Math.round((doc.fileSize || 0) / 1024)} KB)</div>
+                    </td>
+                    <td><span class="badge badge-medium">${doc.docType}</span></td>
+                    <td>${doc.programId === 'ALL' ? 'All Qualifications (Global)' : (linkedProg ? `${linkedProg.code} — ${linkedProg.title}` : doc.programId)}</td>
+                    <td>
+                      <div style="font-size:0.78rem;"><strong>${(doc.competencyUnits || []).length}</strong> competency units detected</div>
+                      <div style="font-size:0.74rem;color:#475569;margin-top:2px;">Keywords: ${(doc.keywords || []).slice(0, 8).join(', ')}</div>
+                    </td>
+                    <td>
+                      <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                        <button class="btn btn-secondary btn-sm" onclick="app.openLibraryPreviewModal('${doc.id}')">Inspect</button>
+                        <button class="btn btn-secondary btn-sm" onclick="app.openLibraryEditModal('${doc.id}')">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="app.handleDeleteLibraryDoc('${doc.id}')">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  openLibraryUploadModal() {
+    const programs = window.store.state.programs;
+    const docTypes = [
+      'National Qualification Standard / TR',
+      'Industry Skills Framework',
+      'Theme Paper / Policy Brief',
+      'Learner Needs / LMIR Report'
+    ];
+
+    this.openModal('Upload / Store Reference Standard', `
+      <form id="libUploadForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Standard / Reference Code *</label>
+            <input type="text" name="code" required placeholder="e.g., TR-MTR-NCIII" />
+          </div>
+          <div class="form-group">
+            <label>Document Category *</label>
+            <select name="docType">
+              ${docTypes.map(t => `<option value="${t}">${t}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group full-width">
+            <label>Document Title *</label>
+            <input type="text" name="title" required placeholder="e.g., TESDA Training Regulations - Mechatronics Servicing NC III" />
+          </div>
+          <div class="form-group full-width">
+            <label>Link to Qualification / Program</label>
+            <select name="programId">
+              <option value="ALL">All Qualifications (Global Workshop Reference)</option>
+              ${programs.map(p => `<option value="${p.id}" ${p.id === window.store.state.selectedProgramId ? 'selected' : ''}>${p.code} — ${p.title}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group full-width">
+            <label>Upload File (PDF, DOCX, TXT, MD, JSON)</label>
+            <input type="file" id="libFileInput" accept=".pdf,.docx,.txt,.md,.csv,.json" />
+          </div>
+          <div class="form-group full-width">
+            <label>Or Paste Standard / Competency Text Directly (Optional if file uploaded)</label>
+            <textarea name="rawTextOverride" rows="4" placeholder="Paste Units of Competency, Performance Criteria, or Industry Demand excerpts here..."></textarea>
+          </div>
+          <div class="form-group full-width">
+            <label>Facilitator Notes</label>
+            <input type="text" name="notes" placeholder="e.g., Section 2 Core Competencies for Industry 4.0 benchmarking" />
+          </div>
+        </div>
+      </form>
+    `, async () => {
+      const form = document.getElementById('libUploadForm');
+      if (!form.reportValidity()) return;
+      const fd = new FormData(form);
+      const fileInput = document.getElementById('libFileInput');
+      const file = fileInput.files[0] || null;
+      const manualText = (fd.get('rawTextOverride') || '').trim();
+
+      if (!file && !manualText) {
+        this.toast('Please upload a file (PDF/DOCX/TXT) or paste standard text.');
+        return;
+      }
+
+      const saveBtn = document.getElementById('modalSaveBtn');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Parsing & Indexing...';
+
+      try {
+        await window.libraryStore.createDocument({
+          file,
+          title: fd.get('title'),
+          code: fd.get('code'),
+          docType: fd.get('docType'),
+          programId: fd.get('programId'),
+          notes: fd.get('notes'),
+          rawTextOverride: file ? undefined : manualText
+        });
+        await this.refreshLibraryCache();
+        this.toast('Reference standard parsed and indexed in local library.');
+        this.closeModal();
+        this.render();
+      } catch (err) {
+        this.toast(`Library Upload Error: ${err.message}`);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Changes';
+      }
+    });
+  }
+
+  openLibraryPreviewModal(id) {
+    const doc = this.libraryDocs.find(d => d.id === id);
+    if (!doc) return;
+    this.openModal(`Inspect Standard: ${doc.code} — ${doc.title}`, `
+      <div style="margin-bottom:1rem;">
+        <strong>Detected Competency Units (${(doc.competencyUnits || []).length}):</strong>
+        ${(doc.competencyUnits || []).length === 0
+          ? '<p style="font-size:0.84rem;color:#64748b;">No explicit unit headers matched; full text indexed for keyword & AI analysis.</p>'
+          : `<ul style="padding-left:1.2rem;font-size:0.84rem;margin-top:4px;">
+              ${doc.competencyUnits.map(u => `<li>${u} <button class="btn btn-secondary btn-sm" style="margin-left:6px;padding:1px 6px;" onclick="app.convertUnitToGap('${doc.id}', ${JSON.stringify(u).replace(/"/g, '&quot;')})">+ Map as Gap</button></li>`).join('')}
+            </ul>`}
+      </div>
+      <div>
+        <strong>Extracted Plain Text Preview (First 2,500 chars):</strong>
+        <pre style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;padding:0.75rem;border-radius:6px;font-size:0.78rem;max-height:240px;overflow-y:auto;margin-top:4px;">${(doc.extractedText || '').slice(0, 2500)}</pre>
+      </div>
+    `, () => this.closeModal());
+  }
+
+  convertUnitToGap(docId, unitTitle) {
+    const prog = window.store.getSelectedProgram();
+    const doc = this.libraryDocs.find(d => d.id === docId);
+    if (!prog) return;
+    window.store.createGap({
+      programId: prog.id,
+      category: 'Competency-Based TVET',
+      title: `Standard Alignment Gap: ${unitTitle.slice(0, 90)}`,
+      currentState: `Current qualification baseline lacks full alignment with ${doc?.code || 'Reference Standard'}.`,
+      desiredState: `Full competency mastery per ${doc?.code || 'National Qualification Standard'}: ${unitTitle}`,
+      learnerImpact: 'Required for national certification readiness and industry parity.',
+      severity: 'High'
+    });
+    this.toast('Created Gap Sticky Note from Reference Standard unit.');
+    this.closeModal();
+    this.activeTab = 'gapboard';
+    this.render();
+  }
+
+  openLibraryEditModal(id) {
+    const doc = this.libraryDocs.find(d => d.id === id);
+    if (!doc) return;
+    const programs = window.store.state.programs;
+    this.openModal(`Edit Reference Standard: ${doc.code}`, `
+      <form id="libEditForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Standard Code *</label>
+            <input type="text" name="code" required value="${doc.code}" />
+          </div>
+          <div class="form-group">
+            <label>Linked Qualification</label>
+            <select name="programId">
+              <option value="ALL" ${doc.programId === 'ALL' ? 'selected' : ''}>All Qualifications</option>
+              ${programs.map(p => `<option value="${p.id}" ${doc.programId === p.id ? 'selected' : ''}>${p.code} — ${p.title}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group full-width">
+            <label>Document Title *</label>
+            <input type="text" name="title" required value="${doc.title}" />
+          </div>
+          <div class="form-group full-width">
+            <label>Indexed Standard Content *</label>
+            <textarea name="extractedText" rows="6" required>${doc.extractedText || ''}</textarea>
+          </div>
+        </div>
+      </form>
+    `, async () => {
+      const form = document.getElementById('libEditForm');
+      if (!form.reportValidity()) return;
+      const fd = new FormData(form);
+      await window.libraryStore.updateDocument(doc.id, {
+        code: fd.get('code'),
+        title: fd.get('title'),
+        programId: fd.get('programId'),
+        extractedText: fd.get('extractedText')
+      });
+      await this.refreshLibraryCache();
+      this.toast('Reference standard updated and re-indexed.');
+      this.closeModal();
+      this.render();
+    });
+  }
+
+  async handleDeleteLibraryDoc(id) {
+    if (confirm('Delete this reference standard from local storage?')) {
+      await window.libraryStore.deleteDocument(id);
+      await this.refreshLibraryCache();
+      this.toast('Reference document deleted.');
+      this.render();
+    }
+  }
+
+  /* ==================== 4. MIRO-STYLE GAP MAPPING BOARD (CRUD) ==================== */
   renderGapBoard() {
     const prog = window.store.getSelectedProgram();
     if (!prog) return '';
     const gaps = window.store.getGapsByProgram(prog.id);
+    const linkedDocs = this.libraryDocs.filter(d => d.programId === prog.id || d.programId === 'ALL');
     const categories = [
       { key: 'Competency-Based TVET', cls: 'cat-competency' },
       { key: 'Industry 4.0 & Digital', cls: 'cat-industry40' },
@@ -350,9 +608,22 @@ class GapMapApp {
           <p>Compare current qualification against industry demands & learner profiles across 4 TVET pillars.</p>
         </div>
         <div class="header-actions">
+          <button class="btn btn-secondary" onclick="app.activeTab='library'; app.render();">Standards (${linkedDocs.length})</button>
           <button class="btn btn-primary" onclick="app.openGapModal()">+ Add Gap Sticky Note</button>
         </div>
       </div>
+
+      ${linkedDocs.length > 0 ? `
+        <div class="card" style="margin-bottom:1rem;">
+          <div class="card-header">
+            <h3>Linked Reference Standards for Benchmarking (${linkedDocs.length})</h3>
+            <button class="btn btn-secondary btn-sm" onclick="app.openLibraryPreviewModal('${linkedDocs[0].id}')">Inspect Extracted Units</button>
+          </div>
+          <div class="card-body" style="padding:0.85rem 1.25rem;font-size:0.84rem;">
+            <strong>Active Standards:</strong> ${linkedDocs.map(d => `${d.code} (${d.title})`).join(' | ')}
+          </div>
+        </div>
+      ` : ''}
 
       <div class="miro-board-grid">
         ${categories.map(cat => {
@@ -467,7 +738,7 @@ class GapMapApp {
     }
   }
 
-  /* ==================== 4. INNOVATION OPPORTUNITIES (3-5 TARGET CRUD) ==================== */
+  /* ==================== 5. INNOVATION OPPORTUNITIES (3-5 TARGET CRUD) ==================== */
   renderOpportunities() {
     const prog = window.store.getSelectedProgram();
     if (!prog) return '';
@@ -606,7 +877,7 @@ class GapMapApp {
     }
   }
 
-  /* ==================== 5. ONE-PAGE PROBLEM STATEMENT (CRUD) ==================== */
+  /* ==================== 6. ONE-PAGE PROBLEM STATEMENT (CRUD) ==================== */
   renderProblemStatement() {
     const prog = window.store.getSelectedProgram();
     if (!prog) return '';
@@ -694,18 +965,19 @@ class GapMapApp {
     this.render();
   }
 
-  /* ==================== 6. AI EVALUATION + MANDATORY HUMAN QA ==================== */
+  /* ==================== 7. AI EVALUATION + MANDATORY HUMAN QA ==================== */
   renderAIQA() {
     const prog = window.store.getSelectedProgram();
     if (!prog) return '';
     const qa = prog.aiAssessment;
     const canApprove = window.store.canApproveQA();
+    const linkedDocs = this.libraryDocs.filter(d => d.programId === prog.id || d.programId === 'ALL');
 
     return `
       <div class="page-header">
         <div class="page-title">
           <h2>AI Assessment & Human-in-the-Loop Quality Assurance</h2>
-          <p>Optional AI evaluation assists analysis; human QA verification is strictly required for finalization.</p>
+          <p>Optional AI evaluation grounded in your Reference Library assists analysis; human QA verification is required for finalization.</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" id="runAiBtn" onclick="app.handleRunAI()">Run AI Evaluation</button>
@@ -715,7 +987,7 @@ class GapMapApp {
       <div class="card">
         <div class="card-header">
           <h3>Step 1: AI-Assisted Evaluation Output (Advisory Only)</h3>
-          <span class="badge badge-ai">${window.store.state.settings.aiProvider === 'openai_compatible' ? 'External LLM API' : 'Built-in TVET Heuristic Engine'}</span>
+          <span class="badge badge-ai">${linkedDocs.length} Library Standard(s) Linked</span>
         </div>
         <div class="card-body">
           ${!qa ? `<p style="color:#64748b;">No AI assessment has been run on this qualification yet. Click <strong>Run AI Evaluation</strong> above to generate quality & alignment insights.</p>` : `
@@ -727,6 +999,7 @@ class GapMapApp {
               <div>
                 <div style="font-size:0.82rem;"><strong>Engine:</strong> ${qa.engine}</div>
                 <div style="font-size:0.82rem;"><strong>Evaluated:</strong> ${qa.evaluatedAt ? new Date(qa.evaluatedAt).toLocaleString() : 'N/A'}</div>
+                ${(qa.referencedDocs || []).length > 0 ? `<div style="font-size:0.82rem;"><strong>Standards Grounded:</strong> ${qa.referencedDocs.join(', ')}</div>` : ''}
               </div>
             </div>
             <div class="form-grid">
@@ -805,7 +1078,7 @@ class GapMapApp {
     }
   }
 
-  /* ==================== 7. PROFESSIONAL REPORTS & MULTI-FORMAT EXPORT ==================== */
+  /* ==================== 8. PROFESSIONAL REPORTS & MULTI-FORMAT EXPORT ==================== */
   renderReports() {
     const prog = window.store.getSelectedProgram();
     if (!prog) return '';
@@ -897,7 +1170,7 @@ class GapMapApp {
     `;
   }
 
-  /* ==================== 8. USER MANAGEMENT & SYSTEM ADMIN ==================== */
+  /* ==================== 9. USER MANAGEMENT & SYSTEM ADMIN ==================== */
   renderAdmin() {
     const { users, settings, auditLogs } = window.store.state;
     return `
@@ -956,8 +1229,8 @@ class GapMapApp {
             <div class="form-group">
               <label>AI Evaluation Engine Provider</label>
               <select name="aiProvider">
-                <option value="builtin" ${settings.aiProvider === 'builtin' ? 'selected' : ''}>Built-in TVET Heuristic Engine (Offline-Ready)</option>
-                <option value="openai_compatible" ${settings.aiProvider === 'openai_compatible' ? 'selected' : ''}>External OpenAI-Compatible REST API</option>
+                <option value="builtin" ${settings.aiProvider === 'builtin' ? 'selected' : ''}>Built-in TVET Heuristic Engine (Offline + Library Standards)</option>
+                <option value="openai_compatible" ${settings.aiProvider === 'openai_compatible' ? 'selected' : ''}>External OpenAI-Compatible REST API (RAG-Grounded)</option>
               </select>
             </div>
             <div class="form-group">
