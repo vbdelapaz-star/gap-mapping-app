@@ -2,7 +2,8 @@
  * AI Evaluation & Quality Assurance Engine (Grounded with Reference Library)
  * Supports:
  * 1) Built-in deterministic TVET Heuristic Evaluator (offline-ready + Reference Library grounding)
- * 2) Optional OpenAI-Compatible / LLM REST Endpoint (RAG-grounded with uploaded standards)
+ * 2) External OpenAI-Compatible REST API (OpenAI, Gemini OpenAI endpoint, OpenRouter, Groq, Ollama)
+ * 3) Native Anthropic Claude Messages API (direct browser access)
  * STRICT RULE: AI output is strictly advisory; human intervention is mandatory for finalization.
  */
 
@@ -19,8 +20,12 @@ class AIEvaluatorService {
       ? await window.libraryStore.buildEvaluationContext(program.id, 4500)
       : { docs: [], units: [], keywords: [], contextExcerpt: '' };
 
+    const hasKey = (settings.aiApiKey || '').trim().length > 0;
     let result;
-    if (settings.aiProvider === 'openai_compatible' && (settings.aiApiKey || '').trim()) {
+
+    if (settings.aiProvider === 'anthropic' && hasKey) {
+      result = await this.callAnthropicLLM(program, gaps, opportunities, settings, libContext);
+    } else if (settings.aiProvider === 'openai_compatible' && hasKey) {
       result = await this.callExternalLLM(program, gaps, opportunities, settings, libContext);
     } else {
       result = await this.runHeuristicEngine(program, gaps, opportunities, settings, libContext);
@@ -130,8 +135,8 @@ class AIEvaluatorService {
     };
   }
 
-  async callExternalLLM(program, gaps, opportunities, settings, libContext) {
-    const promptPayload = {
+  buildPromptPayload(program, gaps, opportunities, libContext) {
+    return {
       program: {
         code: program.code,
         title: program.title,
@@ -144,8 +149,17 @@ class AIEvaluatorService {
       opportunities: opportunities.map(o => ({ title: o.title, mode: o.learningMode, pillar: o.themePillar, impact: o.impactScore, feasibility: o.feasibilityScore })),
       referenceStandardsExcerpt: libContext.contextExcerpt || 'None uploaded.'
     };
+  }
 
-    const response = await fetch(settings.aiEndpoint, {
+  getSystemInstruction() {
+    return 'You are a TVET Curriculum & Innovation QA Evaluator assessing a Gap Mapping workshop submission based on "TVET in the Future of Work" (Industry 4.0, Green & Digital Economy, Competency-Based TVET, Flexible Learning Modes, 3-5 Innovation Opportunities, and a One-Page Problem Statement) AND any provided referenceStandardsExcerpt (National Qualification Standards / Training Regulations). Respond ONLY in valid JSON with keys: {"score": number (0-100), "strengths": string[], "recommendations": string[]}.';
+  }
+
+  async callExternalLLM(program, gaps, opportunities, settings, libContext) {
+    const promptPayload = this.buildPromptPayload(program, gaps, opportunities, libContext);
+    const endpoint = (settings.aiEndpoint || '').trim() || 'https://api.openai.com/v1/chat/completions';
+
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -155,14 +169,8 @@ class AIEvaluatorService {
         model: settings.aiModel || 'gpt-4o-mini',
         temperature: 0.2,
         messages: [
-          {
-            role: 'system',
-            content: 'You are a TVET Curriculum & Innovation QA Evaluator assessing a Gap Mapping workshop submission based on "TVET in the Future of Work" (Industry 4.0, Green & Digital Economy, Competency-Based TVET, Flexible Learning Modes, 3-5 Innovation Opportunities, and a One-Page Problem Statement) AND any provided referenceStandardsExcerpt (National Qualification Standards / Training Regulations). Respond ONLY in valid JSON with keys: {"score": number (0-100), "strengths": string[], "recommendations": string[]}.'
-          },
-          {
-            role: 'user',
-            content: JSON.stringify(promptPayload)
-          }
+          { role: 'system', content: this.getSystemInstruction() },
+          { role: 'user', content: JSON.stringify(promptPayload) }
         ]
       })
     });
@@ -185,7 +193,56 @@ class AIEvaluatorService {
     return {
       score: Math.min(100, Math.max(0, Number(parsed.score) || 75)),
       evaluatedAt: new Date().toISOString(),
-      engine: `External LLM (${settings.aiModel}) + ${libContext.docs.length} Library Standard(s)`,
+      engine: `External LLM (${settings.aiModel || 'gpt-4o-mini'}) + ${libContext.docs.length} Library Standard(s)`,
+      strengths: Array.isArray(parsed.strengths) ? parsed.strengths : ['AI evaluation completed.'],
+      recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : ['Proceed to Human QA review.']
+    };
+  }
+
+  async callAnthropicLLM(program, gaps, opportunities, settings, libContext) {
+    const promptPayload = this.buildPromptPayload(program, gaps, opportunities, libContext);
+    const endpoint = (settings.aiEndpoint || '').includes('anthropic.com')
+      ? settings.aiEndpoint.trim()
+      : 'https://api.anthropic.com/v1/messages';
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': settings.aiApiKey.trim(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: settings.aiModel || 'claude-sonnet-4-6',
+        max_tokens: 1024,
+        temperature: 0.2,
+        system: this.getSystemInstruction(),
+        messages: [
+          { role: 'user', content: JSON.stringify(promptPayload) }
+        ]
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Anthropic API Error (${response.status}): ${errText.slice(0, 180)}`);
+    }
+
+    const data = await response.json();
+    const rawText = data.content?.[0]?.text || '{}';
+    const cleaned = rawText.replace(/```json|```/g, '').trim();
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (e) {
+      throw new Error('Anthropic returned non-JSON response. Switch to Built-in Heuristic Engine or verify model output.');
+    }
+
+    return {
+      score: Math.min(100, Math.max(0, Number(parsed.score) || 75)),
+      evaluatedAt: new Date().toISOString(),
+      engine: `Anthropic Claude (${settings.aiModel || 'claude-sonnet-4-6'}) + ${libContext.docs.length} Library Standard(s)`,
       strengths: Array.isArray(parsed.strengths) ? parsed.strengths : ['AI evaluation completed.'],
       recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : ['Proceed to Human QA review.']
     };
