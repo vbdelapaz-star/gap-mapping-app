@@ -1,229 +1,9 @@
 /**
- * Multi-Format Report Generator (PDF, Word .doc, Excel .xlsx, Print)
- * Uses jsPDF, jsPDF-AutoTable, and SheetJS (XLSX) loaded via CDN in index.html.
+ * Multi-Format Report Exporter
+ * Generates Print View, PDF (.pdf), Word Document (.doc), and Excel Workbook (.xlsx)
  */
-class ReportExporter {
-  getReportContext() {
-    const program = window.store.getSelectedProgram();
-    if (!program) throw new Error('No active qualification/program selected.');
-    const gaps = window.store.getGapsByProgram(program.id);
-    const opportunities = window.store.getOpportunitiesByProgram(program.id);
-    const settings = window.store.state.settings;
-    const owner = window.store.state.users.find(u => u.id === program.ownerUserId);
-    return { program, gaps, opportunities, settings, owner };
-  }
 
-  printReport() {
-    window.print();
-  }
-
-  exportWordDoc() {
-    const { program, gaps, opportunities, settings, owner } = this.getReportContext();
-    const ps = program.problemStatement || {};
-    const qa = program.aiAssessment;
-
-    const htmlContent = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office'
-            xmlns:w='urn:schemas-microsoft-com:office:word'
-            xmlns='http://www.w3.org/TR/REC-html40'>
-      <head><meta charset='utf-8'><title>${program.code} - Gap Mapping Report</title>
-      <style>
-        body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; color: #1e293b; line-height: 1.45; }
-        h1 { font-size: 18pt; color: #0f172a; border-bottom: 2px solid #0284c7; padding-bottom: 6px; }
-        h2 { font-size: 13pt; color: #0284c7; margin-top: 16px; border-bottom: 1px solid #cbd5e1; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 14px; }
-        th, td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; font-size: 10pt; }
-        th { background-color: #f1f5f9; font-weight: bold; }
-        .badge { padding: 3px 8px; background: #e0f2fe; font-weight: bold; }
-      </style>
-      </head>
-      <body>
-        <h1>TVET Innovation Gap Map & One-Page Problem Statement</h1>
-        <p><strong>Organization:</strong> ${settings.organizationName}<br/>
-        <strong>Theme Framework:</strong> TVET in the Future of Work: Why Innovation and Learning Must Meet<br/>
-        <strong>Qualification / Program:</strong> ${program.code} — ${program.title} (${program.sector})<br/>
-        <strong>Facilitator / Owner:</strong> ${owner ? owner.name : 'N/A'}<br/>
-        <strong>Quality Assurance Status:</strong> <span class="badge">${program.qaStatus}</span>
-        ${qa?.verifiedBy ? ` (Verified by ${qa.verifiedBy} on ${new Date(qa.verifiedAt).toLocaleDateString()})` : ''}</p>
-
-        <h2>1. Qualification Baseline, Industry Demands & Learner Profile</h2>
-        <table>
-          <tr><th width="28%">Current Qualification Baseline</th><td>${program.currentQualificationBaseline}</td></tr>
-          <tr><th>Industry 4.0 & Green/Digital Demands</th><td>${program.industrySkillDemands}</td></tr>
-          <tr><th>Learner Profile & Needs</th><td>${program.learnerProfile}</td></tr>
-          <tr><th>Delivery Mode Transition</th><td>${program.currentDeliveryMode} &rarr; ${(program.targetFlexibleModes || []).join(', ')}</td></tr>
-        </table>
-
-        <h2>2. Innovation Gap Map (${gaps.length} Identified Gaps)</h2>
-        <table>
-          <tr><th>Category</th><th>Gap Title</th><th>Current State</th><th>Desired Future State</th><th>Severity</th><th>QA Verified</th></tr>
-          ${gaps.map(g => `
-            <tr>
-              <td>${g.category}</td>
-              <td><strong>${g.title}</strong></td>
-              <td>${g.currentState}</td>
-              <td>${g.desiredState}</td>
-              <td>${g.severity}</td>
-              <td>${g.qaVerified ? 'Yes' : 'Pending'}</td>
-            </tr>`).join('')}
-        </table>
-
-        <h2>3. Prioritized Innovation Opportunities (${opportunities.length} Identified)</h2>
-        <table>
-          <tr><th>Opportunity</th><th>Theme Pillar</th><th>Flexible Mode</th><th>Impact / Feasibility</th><th>QA Status</th></tr>
-          ${opportunities.map(o => `
-            <tr>
-              <td><strong>${o.title}</strong><br/>${o.description}</td>
-              <td>${o.themePillar}</td>
-              <td>${o.learningMode}</td>
-              <td>Impact: ${o.impactScore}/5 | Feasibility: ${o.feasibilityScore}/5</td>
-              <td>${o.status}</td>
-            </tr>`).join('')}
-        </table>
-
-        <h2>4. One-Page Program Problem Statement</h2>
-        <table>
-          <tr><th width="28%">Core Problem</th><td>${ps.coreProblem || 'Not yet specified.'}</td></tr>
-          <tr><th>Target Learners</th><td>${ps.targetLearners || 'Not yet specified.'}</td></tr>
-          <tr><th>Industry & Economic Driver</th><td>${ps.industryDriver || 'Not yet specified.'}</td></tr>
-          <tr><th>Proposed TVET Innovation</th><td>${ps.proposedIntervention || 'Not yet specified.'}</td></tr>
-          <tr><th>Expected Measurable Outcomes</th><td>${ps.expectedOutcomes || 'Not yet specified.'}</td></tr>
-        </table>
-
-        ${qa ? `<h2>5. AI Evaluation & Human Quality Assurance Sign-Off</h2>
-        <p><strong>AI Engine:</strong> ${qa.engine} | <strong>Advisory Score:</strong> ${qa.score !== null ? qa.score + '/100' : 'N/A'}<br/>
-        <strong>Human QA Sign-Off:</strong> ${qa.humanVerified ? 'APPROVED by ' + qa.verifiedBy : 'PENDING HUMAN INTERVENTION'}<br/>
-        <strong>QA Notes:</strong> ${qa.qaNotes || ''}</p>` : ''}
-      </body></html>`;
-
-    const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
-    this.triggerDownload(blob, `${program.code}_Gap_Mapping_Report.doc`);
-  }
-
-  exportExcel() {
-    if (typeof XLSX === 'undefined') {
-      throw new Error('SheetJS (XLSX) library not loaded. Check internet connection for CDN.');
-    }
-    const { program, gaps, opportunities } = this.getReportContext();
-    const ps = program.problemStatement || {};
-    const wb = XLSX.utils.book_new();
-
-    // Sheet 1: Program & Problem Statement
-    const overviewRows = [
-      ['Field', 'Value'],
-      ['Program Code', program.code],
-      ['Program Title', program.title],
-      ['Sector', program.sector],
-      ['QA Status', program.qaStatus],
-      ['Human Verified By', program.aiAssessment?.verifiedBy || 'Pending Human QA'],
-      ['Current Qualification Baseline', program.currentQualificationBaseline],
-      ['Industry Skill Demands', program.industrySkillDemands],
-      ['Learner Profile', program.learnerProfile],
-      ['Current Delivery Mode', program.currentDeliveryMode],
-      ['Target Flexible Modes', (program.targetFlexibleModes || []).join(', ')],
-      ['Problem Statement: Core Problem', ps.coreProblem || ''],
-      ['Problem Statement: Target Learners', ps.targetLearners || ''],
-      ['Problem Statement: Industry Driver', ps.industryDriver || ''],
-      ['Problem Statement: Proposed Intervention', ps.proposedIntervention || ''],
-      ['Problem Statement: Expected Outcomes', ps.expectedOutcomes || '']
-    ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(overviewRows), 'Program & Problem');
-
-    // Sheet 2: Innovation Gap Map
-    const gapRows = gaps.map(g => ({
-      Category: g.category,
-      Title: g.title,
-      Current_State: g.currentState,
-      Desired_State: g.desiredState,
-      Learner_Impact: g.learnerImpact,
-      Severity: g.severity,
-      Human_QA_Verified: g.qaVerified ? 'Yes' : 'Pending'
-    }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gapRows), 'Gap Map');
-
-    // Sheet 3: Innovation Opportunities
-    const oppRows = opportunities.map(o => ({
-      Opportunity_Title: o.title,
-      Description: o.description,
-      Theme_Pillar: o.themePillar,
-      Flexible_Learning_Mode: o.learningMode,
-      Impact_Score_1_to_5: o.impactScore,
-      Feasibility_Score_1_to_5: o.feasibilityScore,
-      Status: o.status
-    }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(oppRows), 'Innovation Opportunities');
-
-    XLSX.writeFile(wb, `${program.code}_Gap_Mapping_Data.xlsx`);
-  }
-
-  exportPDF() {
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-      throw new Error('jsPDF library not loaded. Check internet connection for CDN.');
-    }
-    const { jsPDF } = window.jspdf;
-    const { program, gaps, opportunities, settings } = this.getReportContext();
-    const ps = program.problemStatement || {};
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
-    doc.setFillColor(15, 23, 42);
-    doc.rect(0, 0, 210, 28, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(15);
-    doc.text('TVET Innovation Gap Map & Problem Statement', 14, 13);
-    doc.setFontSize(9);
-    doc.text(`${settings.organizationName} | Status: ${program.qaStatus}`, 14, 21);
-
-    doc.setTextColor(15, 23, 42);
-    doc.setFontSize(11);
-    doc.text(`Qualification: ${program.code} - ${program.title}`, 14, 36);
-    doc.setFontSize(9);
-    doc.text(`Sector: ${program.sector} | Target Modes: ${(program.targetFlexibleModes || []).join(', ')}`, 14, 42);
-
-    doc.autoTable({
-      startY: 47,
-      head: [['Category', 'Gap Title', 'Current vs. Desired State', 'Severity', 'QA']],
-      body: gaps.map(g => [
-        g.category,
-        g.title,
-        `Current: ${g.currentState}\nDesired: ${g.desiredState}`,
-        g.severity,
-        g.qaVerified ? 'Verified' : 'Pending'
-      ]),
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [2, 132, 199] }
-    });
-
-    doc.autoTable({
-      startY: doc.lastAutoTable.finalY + 8,
-      head: [['Innovation Opportunity', 'Theme Pillar', 'Mode', 'Impact/Feas.', 'QA Status']],
-      body: opportunities.map(o => [
-        `${o.title}\n${o.description}`,
-        o.themePillar,
-        o.learningMode,
-        `${o.impactScore}/5 | ${o.feasibilityScore}/5`,
-        o.status
-      ]),
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [5, 150, 105] }
-    });
-
-    doc.autoTable({
-      startY: doc.lastAutoTable.finalY + 8,
-      head: [['One-Page Problem Statement Section', 'Synthesis']],
-      body: [
-        ['Core Problem', ps.coreProblem || 'N/A'],
-        ['Target Learners', ps.targetLearners || 'N/A'],
-        ['Industry Driver', ps.industryDriver || 'N/A'],
-        ['Proposed Intervention', ps.proposedIntervention || 'N/A'],
-        ['Expected Outcomes', ps.expectedOutcomes || 'N/A']
-      ],
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [79, 70, 229] }
-    });
-
-    doc.save(`${program.code}_Gap_Mapping_Report.pdf`);
-  }
-
+class GapMapExporter {
   triggerDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -231,9 +11,187 @@ class ReportExporter {
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  printReport() {
+    window.print();
+  }
+
+  getReportContext() {
+    const prog = window.store.getSelectedProgram();
+    if (!prog) throw new Error('No qualification selected for export.');
+    return {
+      org: window.store.state.settings.organizationName,
+      prog,
+      gaps: window.store.getGapsByProgram(prog.id),
+      opps: window.store.getOpportunitiesByProgram(prog.id),
+      ps: prog.problemStatement || {}
+    };
+  }
+
+  exportPDF() {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      window.app?.toast('PDF library still loading; opening browser Print-to-PDF instead.');
+      window.print();
+      return;
+    }
+    const { org, prog, gaps, opps, ps } = this.getReportContext();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+
+    doc.setFontSize(10);
+    doc.setTextColor(2, 132, 199);
+    doc.text(org.toUpperCase(), 40, 40);
+
+    doc.setFontSize(16);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${prog.code} — ${prog.title}`, 40, 60);
+
+    doc.setFontSize(10);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`Sector: ${prog.sector} | QA Status: ${prog.qaStatus}`, 40, 76);
+
+    let y = 98;
+    const addBlock = (heading, text) => {
+      doc.setFontSize(11);
+      doc.setTextColor(3, 105, 161);
+      doc.text(heading, 40, y);
+      y += 14;
+      doc.setFontSize(9.5);
+      doc.setTextColor(30, 41, 59);
+      const lines = doc.splitTextToSize(text || 'N/A', 515);
+      doc.text(lines, 40, y);
+      y += lines.length * 12 + 10;
+    };
+
+    addBlock('1. Qualification Baseline & Industry Demands', `Baseline: ${prog.currentQualificationBaseline}\nIndustry Demands: ${prog.industrySkillDemands}\nLearner Profile: ${prog.learnerProfile}`);
+
+    doc.autoTable({
+      startY: y,
+      head: [['Pillar', 'Capability / Delivery Gap', 'Desired Future State', 'Severity']],
+      body: gaps.map(g => [g.category, g.title, g.desiredState, g.severity]),
+      styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: [2, 132, 199] }
+    });
+    y = doc.lastAutoTable.finalY + 16;
+
+    doc.autoTable({
+      startY: y,
+      head: [['Innovation Opportunity', 'Theme Pillar', 'Mode', 'Impact/Feasibility']],
+      body: opps.map(o => [o.title, o.themePillar, o.learningMode, `${o.impactScore}/5 | ${o.feasibilityScore}/5`]),
+      styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: [15, 23, 42] }
+    });
+    y = doc.lastAutoTable.finalY + 18;
+
+    if (y > 680) {
+      doc.addPage();
+      y = 45;
+    }
+    addBlock('2. One-Page Executive Problem Statement', `Core Problem: ${ps.coreProblem || 'N/A'}\nProposed Intervention: ${ps.proposedIntervention || 'N/A'}\nExpected Outcomes: ${ps.expectedOutcomes || 'N/A'}`);
+    addBlock('3. Quality Assurance Sign-Off', `Status: ${prog.qaStatus} | Verified By: ${prog.aiAssessment?.verifiedBy || 'Pending Human QA Sign-Off'}`);
+
+    doc.save(`${prog.code}-Gap-Mapping-Report.pdf`);
+    window.app?.toast('PDF report downloaded.');
+  }
+
+  exportWordDoc() {
+    const { org, prog, gaps, opps, ps } = this.getReportContext();
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta charset="utf-8"><title>${prog.code} Gap Map Report</title>
+      <style>
+        body { font-family: Calibri, Arial, sans-serif; line-height: 1.45; color: #1e293b; }
+        h1 { color: #0369a1; font-size: 18pt; margin-bottom: 4pt; }
+        h2 { color: #0284c7; font-size: 13pt; border-bottom: 1px solid #cbd5e1; padding-bottom: 3pt; margin-top: 14pt; }
+        table { width: 100%; border-collapse: collapse; margin-top: 6pt; }
+        th, td { border: 1px solid #cbd5e1; padding: 6pt; text-align: left; font-size: 10pt; }
+        th { background-color: #f1f5f9; }
+      </style></head>
+      <body>
+        <div style="font-size:9pt;color:#64748b;font-weight:bold;">${org}</div>
+        <h1>${prog.code} — ${prog.title}</h1>
+        <p><strong>Sector:</strong> ${prog.sector} | <strong>QA Governance Status:</strong> ${prog.qaStatus}</p>
+        <h2>A. Qualification Baseline & Industry Demands</h2>
+        <p><strong>Current Baseline:</strong> ${prog.currentQualificationBaseline}</p>
+        <p><strong>Industry Skill Demands:</strong> ${prog.industrySkillDemands}</p>
+        <p><strong>Learner Profile:</strong> ${prog.learnerProfile}</p>
+        <h2>B. Mapped Capability & Delivery Gaps (${gaps.length})</h2>
+        <table>
+          <tr><th>Pillar</th><th>Gap Title</th><th>Current State</th><th>Desired State</th><th>Severity</th></tr>
+          ${gaps.map(g => `<tr><td>${g.category}</td><td>${g.title}</td><td>${g.currentState}</td><td>${g.desiredState}</td><td>${g.severity}</td></tr>`).join('')}
+        </table>
+        <h2>C. Prioritized Innovation Opportunities (${opps.length})</h2>
+        <table>
+          <tr><th>Opportunity</th><th>Theme Pillar</th><th>Mode</th><th>Description</th><th>Scores</th></tr>
+          ${opps.map(o => `<tr><td>${o.title}</td><td>${o.themePillar}</td><td>${o.learningMode}</td><td>${o.description}</td><td>I:${o.impactScore}/5, F:${o.feasibilityScore}/5</td></tr>`).join('')}
+        </table>
+        <h2>D. One-Page Executive Problem Statement</h2>
+        <p><strong>Core Problem:</strong> ${ps.coreProblem || 'N/A'}</p>
+        <p><strong>Target Learners:</strong> ${ps.targetLearners || 'N/A'}</p>
+        <p><strong>Industry Driver:</strong> ${ps.industryDriver || 'N/A'}</p>
+        <p><strong>Proposed Intervention:</strong> ${ps.proposedIntervention || 'N/A'}</p>
+        <p><strong>Expected Outcomes:</strong> ${ps.expectedOutcomes || 'N/A'}</p>
+        <h2>E. Human QA Verification</h2>
+        <p><strong>Verified By:</strong> ${prog.aiAssessment?.verifiedBy || 'Pending Human QA Sign-Off'}<br/>
+        <strong>QA Notes:</strong> ${prog.aiAssessment?.qaNotes || 'N/A'}</p>
+      </body></html>
+    `;
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+    this.triggerDownload(blob, `${prog.code}-Gap-Mapping-Report.doc`);
+    window.app?.toast('Word (.doc) report downloaded.');
+  }
+
+  exportExcel() {
+    if (!window.XLSX) {
+      window.app?.toast('Excel library still loading; please try again in a moment.');
+      return;
+    }
+    const { prog, gaps, opps, ps } = this.getReportContext();
+    const wb = window.XLSX.utils.book_new();
+
+    const overviewRows = [
+      ['Qualification Code', prog.code],
+      ['Qualification Title', prog.title],
+      ['Sector', prog.sector],
+      ['QA Status', prog.qaStatus],
+      ['Verified By', prog.aiAssessment?.verifiedBy || 'Pending Human QA'],
+      ['Current Baseline', prog.currentQualificationBaseline],
+      ['Industry Demands', prog.industrySkillDemands],
+      ['Learner Profile', prog.learnerProfile],
+      ['Core Problem', ps.coreProblem || ''],
+      ['Proposed Intervention', ps.proposedIntervention || ''],
+      ['Expected Outcomes', ps.expectedOutcomes || '']
+    ];
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(overviewRows), 'Overview & Problem');
+
+    const gapRows = gaps.map(g => ({
+      Pillar: g.category,
+      Title: g.title,
+      Current_State: g.currentState,
+      Desired_State: g.desiredState,
+      Learner_Impact: g.learnerImpact,
+      Severity: g.severity,
+      QA_Verified: g.qaVerified ? 'Yes' : 'No'
+    }));
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(gapRows), 'Gap Mapping');
+
+    const oppRows = opps.map(o => ({
+      Title: o.title,
+      Theme_Pillar: o.themePillar,
+      Learning_Mode: o.learningMode,
+      Description: o.description,
+      Impact_Score: o.impactScore,
+      Feasibility_Score: o.feasibilityScore,
+      Status: o.status
+    }));
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(oppRows), 'Innovation Opportunities');
+
+    window.XLSX.writeFile(wb, `${prog.code}-Gap-Mapping-Report.xlsx`);
+    window.app?.toast('Excel (.xlsx) workbook downloaded.');
   }
 }
 
-window.exporter = new ReportExporter();
+window.exporter = new GapMapExporter();
